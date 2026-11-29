@@ -1,17 +1,20 @@
-           Mixed Linear Model Regression Results
-============================================================
-Model:             MixedLM  Dependent Variable:  value      
-No. Observations:  4943     Method:              ML         
-No. Groups:        6        Scale:               231.3721   
-Min. group size:   106      Log-Likelihood:      -20544.3373
-Max. group size:   1688     Converged:           Yes        
-Mean group size:   823.8                                    
-------------------------------------------------------------
-              Coef.  Std.Err.    z     P>|z|  [0.025  0.975]
-------------------------------------------------------------
-Intercept    -78.670    4.787  -16.435 0.000 -88.052 -69.289
-sin_progress -61.293    0.306 -200.326 0.000 -61.893 -60.693
-cos_progress   5.131    0.306   16.770 0.000   4.532   5.731
-Group Var    135.377    5.175                               
-stroke Var     9.677    0.136                               
-============================================================
+                                                     Mixed Linear Model Regression Results
+===============================================================================================================================================
+Model:                                          MixedLM                             Dependent Variable:                             value      
+No. Observations:                               4943                                Method:                                         ML         
+No. Groups:                                     6                                   Scale:                                          226.4205   
+Min. group size:                                106                                 Log-Likelihood:                                 -20492.3108
+Max. group size:                                1688                                Converged:                                      Yes        
+Mean group size:                                823.8                                                                                          
+-----------------------------------------------------------------------------------------------------------------------------------------------
+                                                                                               Coef.   Std.Err.    z    P>|z|  [0.025   0.975] 
+-----------------------------------------------------------------------------------------------------------------------------------------------
+Intercept                                                                                      -70.018    4.882 -14.341 0.000  -79.587  -60.449
+bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[0]  -46.389    1.980 -23.429 0.000  -50.269  -42.508
+bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[1] -121.439    1.462 -83.061 0.000 -124.305 -118.574
+bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[2]   89.699    1.931  46.452 0.000   85.914   93.484
+bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[3]   40.327    1.677  24.044 0.000   37.040   43.614
+bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[4]    0.251    1.850   0.135 0.892   -3.376    3.877
+Group Var                                                                                      135.101    5.211                                
+stroke Var                                                                                       9.821    0.138                                
+===============================================================================================================================================
