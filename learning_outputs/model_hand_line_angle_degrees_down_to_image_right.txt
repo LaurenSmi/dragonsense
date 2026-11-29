@@ -1,0 +1,17 @@
+           Mixed Linear Model Regression Results
+============================================================
+Model:             MixedLM  Dependent Variable:  value      
+No. Observations:  4165     Method:              ML         
+No. Groups:        6        Scale:               1968.1732  
+Min. group size:   106      Log-Likelihood:      -21724.1166
+Max. group size:   1684     Converged:           Yes        
+Mean group size:   694.2                                    
+------------------------------------------------------------
+              Coef.   Std.Err.    z    P>|z|  [0.025  0.975]
+------------------------------------------------------------
+Intercept      -4.739   14.821  -0.320 0.749 -33.787  24.308
+sin_progress  -17.869    0.981 -18.213 0.000 -19.792 -15.946
+cos_progress   11.553    1.039  11.115 0.000   9.515  13.590
+Group Var    1310.569                                       
+stroke Var      1.695    0.198                              
+============================================================
