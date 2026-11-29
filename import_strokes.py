@@ -6,6 +6,7 @@ import mediapipe as mp
 import numpy as np
 
 import draw_joints as dj
+import detect_stroke as ds
 
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "pose_landmarker_full.task"
@@ -166,48 +167,6 @@ def annotate_strokes(angle_samples, catch_indices):
 
     return annotations
 
-def detect_catch_indices(angle_samples, fps):
-    """Find prominent local maxima in torso lean to mark successive catches."""
-    torso_angles = [sample[3] for sample in angle_samples]
-    smoothed_angles = dj.smooth_signal(torso_angles, max(1, round(fps * 0.08)))
-    prominence_window = max(2, round(fps * 0.35))
-    minimum_spacing = max(1, round(fps * 0.6))
-    candidates = []
-
-    for index in range(1, len(smoothed_angles) - 1):
-        angle = smoothed_angles[index]
-        if angle is None:
-            continue
-
-        previous = smoothed_angles[index - 1]
-        following = smoothed_angles[index + 1]
-        if previous is None or following is None or angle < previous or angle < following:
-            continue
-
-        left_values = [
-            value for value in smoothed_angles[max(0, index - prominence_window):index]
-            if value is not None
-        ]
-        right_values = [
-            value for value in smoothed_angles[index + 1:index + prominence_window + 1]
-            if value is not None
-        ]
-        if not left_values or not right_values:
-            continue
-
-        prominence = angle - max(min(left_values), min(right_values))
-        if prominence >= 6:
-            candidates.append((index, angle))
-
-    # When two neighboring frames both look like a peak, retain the stronger
-    # one. The spacing prevents small tracking wiggles becoming extra strokes.
-    selected = []
-    for index, angle in sorted(candidates, key=lambda candidate: candidate[1], reverse=True):
-        if all(abs(index - kept_index) >= minimum_spacing for kept_index in selected):
-            selected.append(index)
-    return sorted(selected)
-
-
 def main():
     if not VIDEO_PATH.is_file():
         raise FileNotFoundError(f"Input video not found: {VIDEO_PATH}")
@@ -347,7 +306,7 @@ def main():
     if not angle_samples:
         raise RuntimeError(f"No frames could be read from input video: {VIDEO_PATH}")
 
-    catch_indices = detect_catch_indices(angle_samples, fps)
+    catch_indices = ds.detect_catch_indices(angle_samples, fps)
 
     # Annotate each frame with its catch and stroke information
     annotations = annotate_strokes(angle_samples, catch_indices)
