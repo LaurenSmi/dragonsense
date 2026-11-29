@@ -306,7 +306,7 @@ def main():
     if not angle_samples:
         raise RuntimeError(f"No frames could be read from input video: {VIDEO_PATH}")
 
-    catch_indices = ds.detect_catch_indices(angle_samples, fps)
+    catch_indices = ds.detect_catches(angle_samples, fps)
 
     # Annotate each frame with its catch and stroke information
     annotations = annotate_strokes(angle_samples, catch_indices)
