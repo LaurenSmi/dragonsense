@@ -5,6 +5,7 @@ import cv2
 import mediapipe as mp
 import numpy as np
 from mediapipe.tasks.python import vision
+import detect_stroke as ds
 
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "pose_landmarker_full.task"
@@ -339,80 +340,6 @@ def hands_hip_distance_ratio(sample):
         hand_midpoint[1] - hip_midpoint[1],
     ) / torso_length
 
-
-def smooth_signal(values, radius=2):
-    """
-    Remove isolated spikes using a centered rolling median.
-
-    Missing values remain missing.
-    """
-
-    filtered = []
-
-    for i, value in enumerate(values):
-
-        if value is None:
-            filtered.append(None)
-            continue
-
-        start = max(0, i - radius)
-        end = min(len(values), i + radius + 1)
-
-        neighbors = [
-            v for v in values[start:end]
-            if v is not None
-        ]
-
-        filtered.append(
-            float(np.median(neighbors))
-            if neighbors else None
-        )
-
-    return filtered
-
-
-def detect_catch_indices(angle_samples, fps):
-    """Find prominent local maxima in torso lean to mark successive catches."""
-    torso_angles = [sample[3] for sample in angle_samples]
-    smoothed_angles = smooth_signal(torso_angles, max(1, round(fps * 0.08)))
-    prominence_window = max(2, round(fps * 0.35))
-    minimum_spacing = max(1, round(fps * 0.6))
-    candidates = []
-
-    for index in range(1, len(smoothed_angles) - 1):
-        angle = smoothed_angles[index]
-        if angle is None:
-            continue
-
-        previous = smoothed_angles[index - 1]
-        following = smoothed_angles[index + 1]
-        if previous is None or following is None or angle < previous or angle < following:
-            continue
-
-        left_values = [
-            value for value in smoothed_angles[max(0, index - prominence_window):index]
-            if value is not None
-        ]
-        right_values = [
-            value for value in smoothed_angles[index + 1:index + prominence_window + 1]
-            if value is not None
-        ]
-        if not left_values or not right_values:
-            continue
-
-        prominence = angle - max(min(left_values), min(right_values))
-        if prominence >= 6:
-            candidates.append((index, angle))
-
-    # When two neighboring frames both look like a peak, retain the stronger
-    # one. The spacing prevents small tracking wiggles becoming extra strokes.
-    selected = []
-    for index, angle in sorted(candidates, key=lambda candidate: candidate[1], reverse=True):
-        if all(abs(index - kept_index) >= minimum_spacing for kept_index in selected):
-            selected.append(index)
-    return sorted(selected)
-
-
 def select_setup_index(angle_samples, start_index, catch_index, smoothed_left_wrist_y):
     """Pick a near-upright frame with the paddler's left hand held high."""
     candidates = [
@@ -442,22 +369,22 @@ def select_setup_index(angle_samples, start_index, catch_index, smoothed_left_wr
 
 def select_stroke_moments(angle_samples, fps):
     """Return ordered phase/frame pairs for each complete detected stroke."""
-    catch_indices = detect_catch_indices(angle_samples, fps)
+    catch_indices = ds.detect_catches(angle_samples, fps)
     if len(catch_indices) < 2:
         raise RuntimeError(
             "Could not detect at least two catches; no complete stroke can be captured."
         )
 
     smooth_radius = max(1, round(fps * 0.08))
-    left_wrist_y = smooth_signal(
+    left_wrist_y = ds.smooth_signal(
         [sample[4][1] if sample[4] is not None else None for sample in angle_samples],
         smooth_radius,
     )
-    hand_x = smooth_signal(
+    hand_x = ds.smooth_signal(
         [sample[5][0] if sample[5] is not None else None for sample in angle_samples],
         smooth_radius,
     )
-    hand_y = smooth_signal(
+    hand_y = ds.smooth_signal(
         [sample[5][1] if sample[5] is not None else None for sample in angle_samples],
         smooth_radius,
     )
@@ -671,51 +598,51 @@ def draw_landmarks_on_image(rgb_image, detection_result):
                 "",
             ),
         ]
-        # panel_x = max(20, image_width - 520)
-        # panel_y = 28
-        # line_height = 26
-        # panel_height = 48 + line_height * (len(measurements) + 3)
-        # cv2.rectangle(
-        #     annotated_image,
-        #     (panel_x, panel_y),
-        #     (image_width - 16, min(panel_y + panel_height, image_height - 12)),
-        #     (255, 255, 255),
-        #     -1,
-        # )
-        # cv2.putText(
-        #     annotated_image,
-        #     "Form measurements (2D)",
-        #     (panel_x + 12, panel_y + 28),
-        #     cv2.FONT_HERSHEY_SIMPLEX,
-        #     0.68,
-        #     (25, 25, 25),
-        #     2,
-        #     cv2.LINE_AA,
-        # )
-        # y = panel_y + 58
-        # for label, value, detail in measurements:
-        #     rendered_value = "not visible" if value is None else f"{value:+.1f} deg"
-        #     cv2.putText(
-        #         annotated_image,
-        #         f"{label}: {rendered_value}",
-        #         (panel_x + 12, y),
-        #         cv2.FONT_HERSHEY_SIMPLEX,
-        #         0.49,
-        #         (30, 30, 30),
-        #         1,
-        #         cv2.LINE_AA,
-        #     )
-        #     cv2.putText(
-        #         annotated_image,
-        #         detail,
-        #         (panel_x + 250, y),
-        #         cv2.FONT_HERSHEY_SIMPLEX,
-        #         0.41,
-        #         (90, 90, 90),
-        #         1,
-        #         cv2.LINE_AA,
-        #     )
-        #     y += line_height
+        panel_x = max(20, image_width - 520)
+        panel_y = 28
+        line_height = 26
+        panel_height = 48 + line_height * (len(measurements) + 3)
+        cv2.rectangle(
+            annotated_image,
+            (panel_x, panel_y),
+            (image_width - 16, min(panel_y + panel_height, image_height - 12)),
+            (255, 255, 255),
+            -1,
+        )
+        cv2.putText(
+            annotated_image,
+            "Form measurements (2D)",
+            (panel_x + 12, panel_y + 28),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.68,
+            (25, 25, 25),
+            2,
+            cv2.LINE_AA,
+        )
+        y = panel_y + 58
+        for label, value, detail in measurements:
+            rendered_value = "not visible" if value is None else f"{value:+.1f} deg"
+            cv2.putText(
+                annotated_image,
+                f"{label}: {rendered_value}",
+                (panel_x + 12, y),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.49,
+                (30, 30, 30),
+                1,
+                cv2.LINE_AA,
+            )
+            cv2.putText(
+                annotated_image,
+                detail,
+                (panel_x + 250, y),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.41,
+                (90, 90, 90),
+                1,
+                cv2.LINE_AA,
+            )
+            y += line_height
 
         torso_length = (
             float(np.linalg.norm(shoulder_midpoint - hip_midpoint))
@@ -756,18 +683,18 @@ def draw_landmarks_on_image(rgb_image, detection_result):
                 "not visible" if top_hand_eye_ratio is None else f"{top_hand_eye_ratio:.2f} torso",
             ),
         ]
-        # for label, value in extra_rows:
-        #     cv2.putText(
-        #         annotated_image,
-        #         f"{label}: {value}",
-        #         (panel_x + 12, y),
-        #         cv2.FONT_HERSHEY_SIMPLEX,
-        #         0.49,
-        #         (30, 30, 30),
-        #         1,
-        #         cv2.LINE_AA,
-        #     )
-        #     y += line_height
+        for label, value in extra_rows:
+            cv2.putText(
+                annotated_image,
+                f"{label}: {value}",
+                (panel_x + 12, y),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.49,
+                (30, 30, 30),
+                1,
+                cv2.LINE_AA,
+            )
+            y += line_height
 
     return annotated_image
 

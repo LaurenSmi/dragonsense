@@ -10,6 +10,7 @@ from statsmodels.stats.multitest import multipletests
 from statsmodels.graphics.gofplots import qqplot
 from statsmodels.tsa.stattools import acf
 from detect_stroke import FEATURE_COLUMNS
+from patsy import bs
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -196,9 +197,6 @@ def build_long_stroke_dataset(strokes):
                 "across strokes. Check stroke segmentation."
             )
 
-    # Convert progress from 0-1 to -1 to +1.
-    frames["progress_c"] = 2 * frames["stroke_progress"] - 1
-
     long_data = frames.melt(
         id_vars=[
             *IDENTITY_COLUMNS,
@@ -206,7 +204,6 @@ def build_long_stroke_dataset(strokes):
             "stroke_number",
             "time_seconds",
             "stroke_progress",
-            "progress_c",
         ],
         value_vars=FEATURE_COLUMNS,
         var_name="measurement",
@@ -216,7 +213,7 @@ def build_long_stroke_dataset(strokes):
     long_data["value"] = safe_numeric(long_data["value"])
 
     long_data = long_data.dropna(
-        subset=["value", "progress_c"]
+        subset=["value"]
     ).copy()
 
     long_data.to_csv(
@@ -230,24 +227,16 @@ def build_long_stroke_dataset(strokes):
 # - I(progress_c ** 2) captures a curved relationship.
 # - groups=data["paddler_id"] accounts for differences between paddlers.
 # - vc_formula accounts for repeated observations within individual strokes.
+
 def fit_mixed_models(long_data):
-    """Fit one quadratic mixed-effects model per measurement."""
+    """Fit one spline mixed-effects model per measurement."""
 
     results = []
-
     fitted_models = {}
     model_datasets = {}
 
     paddler_count = long_data["paddler_id"].nunique()
     stroke_count = long_data["stroke_id"].nunique()
-
-    long_data = long_data.copy()
-    long_data["sin_progress"] = np.sin(
-        2 * np.pi * long_data["stroke_progress"]
-    )
-    long_data["cos_progress"] = np.cos(
-        2 * np.pi * long_data["stroke_progress"]
-    )
 
     if paddler_count < 3:
         raise RuntimeError(
@@ -262,20 +251,27 @@ def fit_mixed_models(long_data):
         )
 
     for measurement in FEATURE_COLUMNS:
-        # Filter to the current measurement
+
         data = long_data[
             long_data["measurement"] == measurement
-        ].copy()
-
-        # Reset index so model residuals align with this dataset.
-        data = data.reset_index(drop=True)
+        ].copy().reset_index(drop=True)
 
         if len(data) < 30:
             print(f"Skipping {measurement}: too few observations.")
             continue
+
         try:
             model = smf.mixedlm(
-                formula="value ~ sin_progress + cos_progress",
+                formula=(
+                    "value ~ bs("
+                    "stroke_progress, "
+                    "df=5, "
+                    "degree=3, "
+                    "include_intercept=False, "
+                    "lower_bound=0, "
+                    "upper_bound=1"
+                    ")"
+                ),
                 data=data,
                 groups=data["paddler_id"],
                 re_formula="1",
@@ -290,6 +286,8 @@ def fit_mixed_models(long_data):
                 maxiter=1000,
             )
 
+            print(f"\n{measurement}")
+            print(fitted.summary())
 
             if not fitted.converged:
                 print(
@@ -297,10 +295,11 @@ def fit_mixed_models(long_data):
                     "Interpret its results cautiously."
                 )
             else:
+                # Save residuals and fitted values for diagnostics.
                 data["residual"] = np.asarray(fitted.resid)
                 data["fitted"] = np.asarray(fitted.fittedvalues)
 
-                # Find the 20 largest absolute residuals
+                # Find the 20 largest absolute residuals.
                 extreme_frames = (
                     data.assign(
                         absolute_residual=lambda x: x["residual"].abs()
@@ -325,14 +324,12 @@ def fit_mixed_models(long_data):
                         ]
                     ].to_string(index=False)
                 )
-            
-            # print(f"\n{measurement}")
-            # print(fitted.summary())
 
-            # Save model and its corresponding observations for plotting.
+            # Save model and observations for plotting.
             fitted_models[measurement] = fitted
             model_datasets[measurement] = data
 
+            # Save the full model summary.
             summary_path = (
                 OUTPUT_DIR / f"model_{measurement}.txt"
             )
@@ -342,19 +339,17 @@ def fit_mixed_models(long_data):
                 encoding="utf-8",
             )
 
+            # Extract all fixed-effect spline coefficients.
             confidence_intervals = fitted.conf_int()
 
-            for term in [
-                "Intercept",
-                "sin_progress",
-                "cos_progress",
-            ]:
+            for term in fitted.fe_params.index:
+
                 results.append({
                     "measurement": measurement,
                     "term": term,
-                    "coefficient": fitted.params.get(term, np.nan),
-                    "standard_error": fitted.bse.get(term, np.nan),
-                    "p_value": fitted.pvalues.get(term, np.nan),
+                    "coefficient": fitted.fe_params.loc[term],
+                    "standard_error": fitted.bse_fe.loc[term],
+                    "p_value": fitted.pvalues.loc[term],
                     "ci_lower": confidence_intervals.loc[term, 0],
                     "ci_upper": confidence_intervals.loc[term, 1],
                     "paddler_count": data["paddler_id"].nunique(),
@@ -362,12 +357,6 @@ def fit_mixed_models(long_data):
                     "observation_count": len(data),
                     "converged": fitted.converged,
                 })
-            if not fitted.converged:
-                print(
-                    f"WARNING: {measurement} did not converge. "
-                    "Its coefficients and diagnostic plots should "
-                    "not be interpreted as reliable."
-                )
 
         except Exception as error:
             print(
@@ -381,7 +370,8 @@ def fit_mixed_models(long_data):
 
     results_df = pd.DataFrame(results)
 
-    # Adjust p-values across measurements separately for each term.
+    # Adjust p-values across measurements separately for each
+    # corresponding spline coefficient.
     results_df["fdr_adjusted_p_value"] = np.nan
 
     for term, indices in results_df.groupby("term").groups.items():
@@ -408,6 +398,7 @@ def fit_mixed_models(long_data):
     )
 
     return results_df, fitted_models, model_datasets
+
 
 def plot_individual_strokes(long_data, plot_dir):
     """Plot individual stroke trajectories, grouped by paddler."""
@@ -564,7 +555,7 @@ def plot_quad_mixed_model_curves(fitted_models, plot_dir):
         )
         plt.close(fig)
 
-def plot_mixed_model_curves(fitted_models, plot_dir):
+def plot_mixed_model_sin_curves(fitted_models, plot_dir):
     """Plot fixed-effect predictions from sinusoidal models."""
 
     for feature, fitted in fitted_models.items():
@@ -588,6 +579,13 @@ def plot_mixed_model_curves(fitted_models, plot_dir):
             + cos_coef * np.cos(2 * np.pi * progress)
         )
 
+        endpoint_difference = abs(predicted[0] - predicted[-1])
+
+        print(
+            f"{feature}: difference between 0% and 100% "
+            f"predictions = {endpoint_difference:.3f}"
+        )
+
         fig, ax = plt.subplots(figsize=(10, 6))
 
         ax.plot(
@@ -608,6 +606,50 @@ def plot_mixed_model_curves(fitted_models, plot_dir):
             plot_dir / f"{feature}_mixed_model_curve.png",
             dpi=200,
         )
+        plt.close(fig)
+
+
+def plot_mixed_model_curves(fitted_models, plot_dir):
+    """Plot population-average spline predictions."""
+
+    for feature, fitted in fitted_models.items():
+
+        if not fitted.converged:
+            print(f"Skipping {feature}: model did not converge.")
+            continue
+
+        # Generate a smooth stroke-progress timeline.
+        progress = np.linspace(0, 1, 200)
+
+        prediction_data = pd.DataFrame({
+            "stroke_progress": progress
+        })
+
+        # Fixed-effect predictions only.
+        predicted = fitted.predict(prediction_data)
+
+        fig, ax = plt.subplots(figsize=(10, 6))
+
+        ax.plot(
+            progress * 100,
+            predicted,
+            linewidth=2.5,
+            label="Population-average spline",
+        )
+
+        ax.set_title(f"Spline Mixed Model: {feature}")
+        ax.set_xlabel("Stroke Progress (%)")
+        ax.set_ylabel(feature)
+        ax.legend()
+        ax.grid(alpha=0.25)
+
+        fig.tight_layout()
+
+        fig.savefig(
+            plot_dir / f"{feature}_mixed_model_curve.png",
+            dpi=200,
+        )
+
         plt.close(fig)
 
 

@@ -1,8 +1,35 @@
-from draw_joints import smooth_signal
+import numpy as np
 
-def detect_catch_indices(angle_samples, fps):
+def smooth_signal(values, radius=2):
+    """Remove isolated spikes using a centered rolling median."""
+
+    filtered = []
+
+    for i, value in enumerate(values):
+        if value is None or not np.isfinite(value):
+            filtered.append(None)
+            continue
+
+        start = max(0, i - radius)
+        end = min(len(values), i + radius + 1)
+
+        neighbors = [
+            v for v in values[start:end]
+            if v is not None and np.isfinite(v)
+        ]
+
+        filtered.append(
+            float(np.median(neighbors)) if neighbors else None
+        )
+
+    return filtered
+
+def detect_catches(angle_samples, fps):
     """Find prominent local maxima in torso lean to mark successive catches."""
-    torso_angles = [sample[3] for sample in angle_samples]
+    torso_angles = [
+        sample["torso_lean_degrees_forward_positive"]
+        for sample in angle_samples
+    ]
     smoothed_angles = smooth_signal(torso_angles, max(1, round(fps * 0.08)))
     prominence_window = max(2, round(fps * 0.35))
     minimum_spacing = max(1, round(fps * 0.6))
