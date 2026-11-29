@@ -233,48 +233,30 @@ def calculate_head_down_angle(landmarks, image_width, image_height):
 def calculate_head_relative_to_torso(
     landmarks, image_width, image_height
 ):
-    """
-    Calculate head/neck orientation relative to torso orientation.
-
-    Uses:
-        Hip midpoint -> Shoulder midpoint (torso)
-        Shoulder midpoint -> Ear midpoint (head/neck)
-
-    Returns signed relative angle in degrees.
-
-    Positive/negative direction depends on the camera-facing
-    convention. Zero means the two segments are aligned.
-    """
-
     shoulder = visible_midpoint(
         landmarks, SHOULDER_LANDMARKS,
         image_width, image_height
     )
-
     hip = visible_midpoint(
         landmarks, HIP_LANDMARKS,
         image_width, image_height
     )
-
     ear = visible_midpoint(
-        landmarks,
-        (SIDE_LANDMARKS["ear"],),
-        image_width,
-        image_height
+        landmarks, (SIDE_LANDMARKS["ear"],),
+        image_width, image_height
     )
 
     if shoulder is None or hip is None or ear is None:
         return None
 
-    torso_angle = calculate_segment_angle(hip, shoulder)
-    head_angle = calculate_segment_angle(shoulder, ear)
+    torso_vector = shoulder - hip
+    head_vector = ear - shoulder
 
-    if torso_angle is None or head_angle is None:
-        return None
+    torso_angle = math.atan2(torso_vector[1], torso_vector[0])
+    head_angle = math.atan2(head_vector[1], head_vector[0])
 
-    difference = head_angle - torso_angle
+    difference = math.degrees(head_angle - torso_angle)
 
-    # Normalize to -180..180.
     return (difference + 180) % 360 - 180
 
 def right_wrist_hip_offset(sample):
@@ -343,19 +325,6 @@ def get_top_hand_y(sample):
     """Return the higher (smaller image-y) visible wrist, if available."""
     wrist_points = [point for point in (sample[4], sample[7]) if point is not None]
     return min((point[1] for point in wrist_points), default=None)
-
-
-def right_wrist_hip_offset(sample):
-    """Return signed forward distance from right wrist to hip; negative is past."""
-    right_wrist = sample[7]
-    hip_point = sample[6]
-    if right_wrist is None or hip_point is None:
-        return None
-
-    # The paddler faces right, so a wrist farther left than the hip midpoint
-    # has crossed behind the hip during the backward pull.
-    return FORWARD_IMAGE_DIRECTION * (right_wrist[0] - hip_point[0])
-
 
 def hands_hip_distance_ratio(sample):
     """Return hand-midpoint to hip distance as a fraction of torso length."""
@@ -470,7 +439,6 @@ def select_setup_index(angle_samples, start_index, catch_index, smoothed_left_wr
             smoothed_left_wrist_y[index],
         ),
     )
-
 
 def select_stroke_moments(angle_samples, fps):
     """Return ordered phase/frame pairs for each complete detected stroke."""

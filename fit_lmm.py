@@ -9,6 +9,7 @@ import statsmodels.formula.api as smf
 from statsmodels.stats.multitest import multipletests
 from statsmodels.graphics.gofplots import qqplot
 from statsmodels.tsa.stattools import acf
+from detect_stroke import FEATURE_COLUMNS
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -16,22 +17,6 @@ FRAME_CSV = BASE_DIR / "frame_measurements.csv"
 
 OUTPUT_DIR = BASE_DIR / "learning_outputs"
 OUTPUT_DIR.mkdir(exist_ok=True)
-
-# Frame-level columns expected from the pose extraction script.
-FEATURE_COLUMNS = [
-    "left_elbow_degrees",
-    "right_elbow_degrees",
-    "head_down_angle_degrees",
-    "head_relative_to_torso_degrees",
-    "torso_lean_degrees_forward_positive",
-    "left_upper_arm_angle_degrees",
-    "left_forearm_angle_degrees",
-    "right_upper_arm_angle_degrees",
-    "right_forearm_angle_degrees",
-    "hand_line_angle_degrees_down_to_image_right",
-    "right_wrist_hip_offset_torso_ratio",
-    "hands_to_hip_distance_torso_ratio",
-]
 
 IDENTITY_COLUMNS = [
     "paddler_id",
@@ -791,6 +776,78 @@ def plot_residual_autocorrelation(
         )
         plt.close(fig)
 
+
+def generate_reference_ranges(long_data, bins=20):
+    """
+    Generate empirical reference ranges for each measurement
+    throughout the stroke.
+
+    Each paddler contributes one average value per progress bin.
+    """
+
+    data = long_data.copy()
+
+    data["progress_bin"] = pd.cut(
+        data["stroke_progress"],
+        bins=np.linspace(0, 1, bins + 1),
+        labels=False,
+        include_lowest=True,
+    )
+
+    # First average frames within each individual stroke.
+    stroke_means = (
+        data.groupby(
+            [
+                "measurement",
+                "paddler_id",
+                "stroke_id",
+                "progress_bin",
+            ],
+            observed=True,
+        )["value"]
+        .mean()
+        .reset_index()
+    )
+
+    # Then average strokes within each paddler.
+    paddler_means = (
+        stroke_means.groupby(
+            ["measurement", "paddler_id", "progress_bin"],
+            observed=True,
+        )["value"]
+        .mean()
+        .reset_index()
+    )
+
+    # Calculate the distribution across paddlers.
+    reference = (
+        paddler_means.groupby(
+            ["measurement", "progress_bin"],
+            observed=True,
+        )["value"]
+        .agg(
+            mean="mean",
+            median="median",
+            lower="min",
+            upper="max",
+            percentile_10=lambda x: x.quantile(0.10),
+            percentile_90=lambda x: x.quantile(0.90),
+            paddler_count="count",
+        )
+        .reset_index()
+    )
+
+    reference["progress_percent"] = (
+        (reference["progress_bin"] + 0.5) / bins * 100
+    )
+
+    reference.to_csv(
+        OUTPUT_DIR / "reference_ranges.csv",
+        index=False,
+    )
+
+    return reference
+
 def main():
     warnings.filterwarnings("ignore", category=RuntimeWarning)
 
@@ -808,6 +865,8 @@ def main():
 
     print("Building long-format stroke dataset...")
     long_data = build_long_stroke_dataset(strokes)
+
+    reference_ranges = generate_reference_ranges(long_data)
 
     print(
         f"\nMeasurements: {long_data['measurement'].nunique()}\n"
