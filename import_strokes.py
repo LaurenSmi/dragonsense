@@ -11,7 +11,7 @@ import detect_stroke as ds
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "pose_landmarker_full.task"
 
-VIDEO_PATH = BASE_DIR / "hweedo_chang_youtube_jacky.mp4"
+VIDEO_PATH = BASE_DIR / "training_videos/paddler_life_insta_426.mp4"
 PADDLER_ID = "paddler_06"
 SESSION_ID = "session_01"
 VIDEO_ID = VIDEO_PATH.stem
@@ -36,6 +36,8 @@ def save_frame_measurements(angle_samples, annotations):
         "is_catch",
         "stroke_number",
         "stroke_progress_percent",
+        "stroke_phase",
+        "stroke_moment",
 
         # Joint angles
         "left_elbow_degrees",
@@ -104,7 +106,8 @@ def save_frame_measurements(angle_samples, annotations):
                 "is_catch": annotation["is_catch"],
                 "stroke_number": annotation["stroke_number"],
                 "stroke_progress_percent": annotation["stroke_progress_percent"],
-
+                "stroke_phase": annotation["stroke_phase"],
+                "stroke_moment": annotation["stroke_moment"],
 
                 "left_elbow_degrees": sample[1],
                 "right_elbow_degrees": sample[2],
@@ -124,48 +127,151 @@ def save_frame_measurements(angle_samples, annotations):
 
     print(f"Frame measurements saved to {OUTPUT_FRAME_CSV_PATH}")
 
-def annotate_strokes(angle_samples, catch_indices):
-    """Label catch frames and calculate progress between consecutive catches."""
+
+def annotate_strokes(angle_samples, intervals):
+    """Assign phase labels and event labels to every frame."""
 
     annotations = [
         {
             "is_catch": False,
             "stroke_number": None,
             "stroke_progress_percent": None,
+            "stroke_phase": None,
+            "stroke_moment": None,
         }
         for _ in angle_samples
     ]
 
-    # Mark detected catch frames
-    for index in catch_indices:
-        annotations[index]["is_catch"] = True
+    # Mark every detected catch.
+    for interval in intervals:
+        catch_index = interval["catch"]
 
-    # Assign stroke numbers between consecutive catches
-    for stroke_number, (start, end) in enumerate(
-        zip(catch_indices, catch_indices[1:]),
-        start=1,
-    ):
-        if end - start < 3:
-            continue
+        annotations[catch_index]["is_catch"] = True
+        annotations[catch_index]["stroke_moment"] = "Catch"
 
-        start_time = angle_samples[start][0]
-        end_time = angle_samples[end][0]
+    # Also mark the final catch, which starts the next cycle.
+    final_catch = intervals[-1]["next_catch"]
+    annotations[final_catch]["is_catch"] = True
+    annotations[final_catch]["stroke_moment"] = "Catch"
+
+    for stroke_number, interval in enumerate(intervals, start=1):
+
+        catch = interval["catch"]
+        exit_index = interval["exit"]
+        setup = interval["setup"]
+        next_catch = interval["next_catch"]
+
+        # Mark the detected transition moments.
+        annotations[exit_index]["stroke_moment"] = "Exit"
+        annotations[setup]["stroke_moment"] = "Setup"
+
+        start_time = angle_samples[catch][0]
+        end_time = angle_samples[next_catch][0]
         duration = end_time - start_time
 
         if duration <= 0:
             continue
 
-        for index in range(start, end + 1):
+        for index in range(catch, next_catch):
+
             current_time = angle_samples[index][0]
 
             progress = (
                 (current_time - start_time) / duration
             ) * 100
 
-            annotations[index]["stroke_number"] = stroke_number
-            annotations[index]["stroke_progress_percent"] = progress
+            # Determine the phase using the boundary indices.
+            if index < exit_index:
+                phase = "Pull"
+            elif index < setup:
+                phase = "Recovery"
+            else:
+                phase = "Catch"
+
+            annotations[index].update({
+                "stroke_number": stroke_number,
+                "stroke_progress_percent": progress,
+                "stroke_phase": phase,
+            })
 
     return annotations
+
+def export_stroke_phase_images(video_path, intervals, annotations):
+    """
+    Export representative images from each stroke phase.
+
+    Creates:
+        stroke_images/
+            stroke_01/
+                catch.jpg
+                pull.jpg
+                exit.jpg
+                recovery.jpg
+                setup.jpg
+            stroke_02/
+                ...
+    """
+
+    output_dir = BASE_DIR / "stroke_images"
+    output_dir.mkdir(exist_ok=True)
+
+    cap = cv2.VideoCapture(str(video_path))
+
+    if not cap.isOpened():
+        raise RuntimeError(f"Could not open video: {video_path}")
+
+    try:
+        for stroke_number, interval in enumerate(intervals, start=1):
+
+            stroke_dir = output_dir / f"stroke_{stroke_number:02d}"
+            stroke_dir.mkdir(exist_ok=True)
+
+            catch = interval["catch"]
+            exit_index = interval["exit"]
+            setup = interval["setup"]
+            next_catch = interval["next_catch"]
+
+            # Select representative frames from each phase.
+            phase_frames = {
+                "catch": catch,
+                "pull": (catch + exit_index) // 2,
+                "exit": exit_index,
+                "recovery": (exit_index + setup) // 2,
+                "setup": setup,
+            }
+
+            for phase_name, frame_index in phase_frames.items():
+
+                cap.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
+                ret, frame = cap.read()
+
+                if not ret:
+                    print(
+                        f"Could not read frame {frame_index}"
+                    )
+                    continue
+
+                # Add phase information to the image.
+                cv2.putText(
+                    frame,
+                    f"Stroke {stroke_number} - {phase_name.upper()}",
+                    (20, 40),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    1,
+                    (0, 255, 0),
+                    2,
+                )
+
+                image_path = (
+                    stroke_dir / f"{phase_name}.jpg"
+                )
+
+                cv2.imwrite(str(image_path), frame)
+
+    finally:
+        cap.release()
+
+    print(f"Stroke images exported to {output_dir}")
 
 def main():
     if not VIDEO_PATH.is_file():
@@ -306,13 +412,28 @@ def main():
     if not angle_samples:
         raise RuntimeError(f"No frames could be read from input video: {VIDEO_PATH}")
 
-    catch_indices = ds.detect_catches(angle_samples, fps)
+    intervals = ds.select_stroke_moments(angle_samples, fps)
 
-    # Annotate each frame with its catch and stroke information
-    annotations = annotate_strokes(angle_samples, catch_indices)
+    annotations = annotate_strokes(angle_samples, intervals)
 
-    print(f"Detected {len(catch_indices)} catches")
-    print(f"Complete strokes: {max(0, len(catch_indices) - 1)}")
+    # Uncomment this to double check phases
+    # export_stroke_phase_images(
+    #     VIDEO_PATH,
+    #     intervals,
+    #     annotations,
+    # )
+
+    print(f"Detected catches: {len(intervals) + 1}")
+    print(f"Complete strokes: {len(intervals)}")
+
+    for i, interval in enumerate(intervals, start=1):
+        print(
+            f"Stroke {i}: "
+            f"Catch={interval['catch']}, "
+            f"Exit={interval['exit']}, "
+            f"Setup={interval['setup']}, "
+            f"Next Catch={interval['next_catch']}"
+        )
 
     # Export frame measurements and stroke annotations together
     save_frame_measurements(angle_samples, annotations)
