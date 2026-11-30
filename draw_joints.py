@@ -10,7 +10,7 @@ import detect_stroke as ds
 BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "pose_landmarker_full.task"
 OUTPUT_VIDEO_PATH = BASE_DIR / "annotated_video.mp4"
-VIDEO_PATH = BASE_DIR / "training_videos/fitnessWithJer_youtube_national.mp4"
+VIDEO_PATH = BASE_DIR / "training_videos/hweedo_chang_youtube_jacky.mp4"
 
 MIN_VISIBILITY = 0.5
 FORWARD_IMAGE_DIRECTION = 1  # The paddler in the input video faces right.

@@ -1,20 +1,20 @@
                                                    Mixed Linear Model Regression Results
 ============================================================================================================================================
 Model:                                         MixedLM                            Dependent Variable:                            value      
-No. Observations:                              4943                               Method:                                        ML         
-No. Groups:                                    6                                  Scale:                                         201.7399   
-Min. group size:                               106                                Log-Likelihood:                                -20169.9053
-Max. group size:                               1688                               Converged:                                     Yes        
-Mean group size:                               823.8                                                                                        
+No. Observations:                              4873                               Method:                                        ML         
+No. Groups:                                    6                                  Scale:                                         778.5112   
+Min. group size:                               77                                 Log-Likelihood:                                -23148.5995
+Max. group size:                               1687                               Converged:                                     No         
+Mean group size:                               812.2                                                                                        
 --------------------------------------------------------------------------------------------------------------------------------------------
                                                                                                Coef.  Std.Err.    z    P>|z|  [0.025  0.975]
 --------------------------------------------------------------------------------------------------------------------------------------------
-Intercept                                                                                     -22.991    4.777  -4.813 0.000 -32.353 -13.628
-bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[0] -58.311    1.869 -31.201 0.000 -61.974 -54.648
-bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[1] -91.055    1.380 -65.979 0.000 -93.760 -88.350
-bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[2]  51.299    1.823  28.145 0.000  47.727  54.872
-bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[3]  11.320    1.583   7.150 0.000   8.217  14.423
-bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[4]   0.187    1.746   0.107 0.914  -3.235   3.610
-Group Var                                                                                     130.708    5.353                              
-stroke Var                                                                                      2.341    0.073                              
+Intercept                                                                                      -9.826    4.707  -2.087 0.037 -19.052  -0.600
+bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[0] -42.643    3.717 -11.473 0.000 -49.928 -35.358
+bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[1] -83.041    2.734 -30.370 0.000 -88.400 -77.682
+bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[2]  -4.549    3.614  -1.259 0.208 -11.632   2.535
+bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[3] -13.048    3.123  -4.178 0.000 -19.169  -6.926
+bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[4]   8.497    3.446   2.466 0.014   1.743  15.252
+Group Var                                                                                     109.197    2.142                              
+stroke Var                                                                                      0.253                                       
 ============================================================================================================================================

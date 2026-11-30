@@ -186,7 +186,7 @@ def annotate_strokes(angle_samples, intervals):
             elif index < setup:
                 phase = "Recovery"
             else:
-                phase = "Catch"
+                phase = "Setup"
 
             annotations[index].update({
                 "stroke_number": stroke_number,
@@ -417,11 +417,11 @@ def main():
     annotations = annotate_strokes(angle_samples, intervals)
 
     # Uncomment this to double check phases
-    # export_stroke_phase_images(
-    #     VIDEO_PATH,
-    #     intervals,
-    #     annotations,
-    # )
+    export_stroke_phase_images(
+        VIDEO_PATH,
+        intervals,
+        annotations,
+    )
 
     print(f"Detected catches: {len(intervals) + 1}")
     print(f"Complete strokes: {len(intervals)}")

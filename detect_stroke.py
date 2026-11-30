@@ -203,14 +203,15 @@ def detect_exit(hand_x, hand_y, catch_index, next_catch_index, fps):
 
 def detect_setup(hand_x, exit_index, next_catch_index, fps):
     """
-    Detect setup as the forwardmost hand position during recovery,
-    before the next catch.
+    Find the forwardmost hand position during recovery,
+    with a configurable buffer before the next catch.
     """
 
     minimum_gap = max(2, round(fps * 0.08))
+    catch_buffer = max(1, round(fps * 0.20))
 
     start = exit_index + minimum_gap
-    end = next_catch_index - minimum_gap
+    end = next_catch_index - catch_buffer
 
     if start >= end:
         return None
@@ -224,8 +225,6 @@ def detect_setup(hand_x, exit_index, next_catch_index, fps):
     if not candidates:
         return None
 
-    # Hands move right during recovery.
-    # Their forwardmost position approximates setup.
     return max(candidates, key=lambda i: hand_x[i])
 
 

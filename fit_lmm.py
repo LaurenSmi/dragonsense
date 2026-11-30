@@ -46,7 +46,7 @@ def load_frame_data():
             "from your MediaPipe script first."
         )
 
-    required = {"time_seconds", *IDENTITY_COLUMNS, *FEATURE_COLUMNS, "is_catch"}
+    required = {"time_seconds", *IDENTITY_COLUMNS, *FEATURE_COLUMNS, "is_catch", "stroke_moment"}
     missing = sorted(required - set(df.columns))
     if missing:
         raise ValueError(
@@ -68,8 +68,9 @@ def load_frame_data():
     return df
 
 
+
 def segment_all_videos(frames):
-    """Create complete catch-to-catch strokes without overlapping frames."""
+    """Create strokes with both global and phase-relative progress."""
 
     all_strokes = []
     catch_rows = []
@@ -93,44 +94,104 @@ def segment_all_videos(frames):
             catch_rows.append({
                 **dict(zip(IDENTITY_COLUMNS, identity)),
                 "catch_number": catch_number,
-                "frame_index": (
-                    int(group.loc[frame_idx, "frame_index"])
-                    if "frame_index" in group.columns
-                    else int(frame_idx)
-                ),
+                "frame_index": int(frame_idx),
                 "time_seconds": float(
                     group.loc[frame_idx, "time_seconds"]
                 ),
-                "torso_lean_degrees": group.loc[
-                    frame_idx,
-                    "torso_lean_degrees_forward_positive"
-                ],
             })
 
-        # Consecutive catches define complete strokes.
         for stroke_number, (start_idx, end_idx) in enumerate(
             zip(catches, catches[1:]), start=1
         ):
+
             if end_idx - start_idx < 3:
                 continue
 
-            # Use both catches to define the stroke's time interval.
-            start_time = float(group.loc[start_idx, "time_seconds"])
-            end_time = float(group.loc[end_idx, "time_seconds"])
-
-            duration = end_time - start_time
-
-            if duration <= 0:
-                continue
-
-            # EXCLUDE the ending catch frame.
-            # It belongs to the next stroke as its starting frame.
             stroke = group.iloc[start_idx:end_idx].copy()
 
-            # Normalize progress using the actual catch-to-catch duration.
-            stroke["stroke_progress"] = (
-                (stroke["time_seconds"] - start_time) / duration
+            catch_time = float(group.loc[start_idx, "time_seconds"])
+            next_catch_time = float(group.loc[end_idx, "time_seconds"])
+
+            # Find Exit and Setup events within this stroke.
+            moments = (
+                stroke["stroke_moment"]
+                .fillna("")
+                .astype(str)
+                .str.strip()
+                .str.lower()
             )
+
+            exit_rows = np.flatnonzero(
+                (moments == "exit").to_numpy()
+            )
+
+            setup_rows = np.flatnonzero(
+                (moments == "setup").to_numpy()
+            )
+
+            if len(exit_rows) != 1 or len(setup_rows) != 1:
+                print(
+                    f"Skipping {identity}, stroke {stroke_number}: "
+                    "missing or duplicate Exit/Setup events."
+                )
+                continue
+
+            exit_idx = exit_rows[0]
+            setup_idx = setup_rows[0]
+
+            exit_time = float(
+                stroke.iloc[exit_idx]["time_seconds"]
+            )
+
+            setup_time = float(
+                stroke.iloc[setup_idx]["time_seconds"]
+            )
+
+            # Check that all phase boundaries occur in order.
+            if not (
+                catch_time < exit_time < setup_time < next_catch_time
+            ):
+                print(
+                    f"Skipping {identity}, stroke {stroke_number}: "
+                    "invalid phase boundary ordering."
+                )
+                continue
+
+            # Overall stroke progress.
+            duration = next_catch_time - catch_time
+
+            stroke["stroke_progress"] = (
+                (stroke["time_seconds"] - catch_time) / duration
+            )
+
+            # Assign phases and calculate progress within each phase.
+            stroke["stroke_phase"] = np.select(
+                [
+                    stroke["time_seconds"] < exit_time,
+                    stroke["time_seconds"] < setup_time,
+                ],
+                [
+                    "Pull",
+                    "Recovery",
+                ],
+                default="Setup",
+            )
+
+            stroke["phase_progress"] = np.nan
+
+            phase_boundaries = {
+                "Pull": (catch_time, exit_time),
+                "Recovery": (exit_time, setup_time),
+                "Setup": (setup_time, next_catch_time),
+            }
+
+            for phase, (phase_start, phase_end) in phase_boundaries.items():
+
+                mask = stroke["stroke_phase"] == phase
+
+                stroke.loc[mask, "phase_progress"] = (
+                    stroke.loc[mask, "time_seconds"] - phase_start
+                ) / (phase_end - phase_start)
 
             stroke_id = (
                 f"{identity[0]}_{identity[1]}_{identity[2]}_"
@@ -144,9 +205,11 @@ def segment_all_videos(frames):
                 "identity": identity,
                 "stroke_number": stroke_number,
                 "stroke_id": stroke_id,
-                "start_time_seconds": start_time,
-                "end_time_seconds": end_time,
+                "start_time_seconds": catch_time,
+                "end_time_seconds": next_catch_time,
                 "duration_seconds": duration,
+                "exit_time_seconds": exit_time,
+                "setup_time_seconds": setup_time,
                 "frames": stroke,
             })
 
@@ -157,7 +220,7 @@ def segment_all_videos(frames):
 
     if not all_strokes:
         raise RuntimeError(
-            "No complete strokes found. Check the is_catch column."
+            "No complete strokes with valid phase boundaries found."
         )
 
     return all_strokes
@@ -204,6 +267,8 @@ def build_long_stroke_dataset(strokes):
             "stroke_number",
             "time_seconds",
             "stroke_progress",
+            "stroke_phase",
+            "phase_progress",
         ],
         value_vars=FEATURE_COLUMNS,
         var_name="measurement",
@@ -890,6 +955,87 @@ def generate_reference_ranges(long_data, bins=20):
 
     return reference
 
+
+def generate_phase_reference_ranges(long_data, bins=20):
+    """
+    Generate reference ranges for each measurement,
+    separately within Pull, Recovery and Setup.
+    """
+
+    data = long_data.copy()
+
+    data["phase_progress_bin"] = pd.cut(
+        data["phase_progress"],
+        bins=np.linspace(0, 1, bins + 1),
+        labels=False,
+        include_lowest=True,
+    )
+
+    # Average frames within each stroke and phase bin.
+    stroke_means = (
+        data.groupby(
+            [
+                "measurement",
+                "stroke_phase",
+                "paddler_id",
+                "stroke_id",
+                "phase_progress_bin",
+            ],
+            observed=True,
+        )["value"]
+        .mean()
+        .reset_index()
+    )
+
+    # Average strokes within each paddler.
+    paddler_means = (
+        stroke_means.groupby(
+            [
+                "measurement",
+                "stroke_phase",
+                "paddler_id",
+                "phase_progress_bin",
+            ],
+            observed=True,
+        )["value"]
+        .mean()
+        .reset_index()
+    )
+
+    # Calculate reference distributions across paddlers.
+    reference = (
+        paddler_means.groupby(
+            [
+                "measurement",
+                "stroke_phase",
+                "phase_progress_bin",
+            ],
+            observed=True,
+        )["value"]
+        .agg(
+            mean="mean",
+            median="median",
+            lower="min",
+            upper="max",
+            percentile_10=lambda x: x.quantile(0.10),
+            percentile_90=lambda x: x.quantile(0.90),
+            paddler_count="count",
+        )
+        .reset_index()
+    )
+
+    reference["phase_progress_percent"] = (
+        (reference["phase_progress_bin"] + 0.5)
+        / bins * 100
+    )
+
+    reference.to_csv(
+        OUTPUT_DIR / "phase_reference_ranges.csv",
+        index=False,
+    )
+
+    return reference
+
 def main():
     warnings.filterwarnings("ignore", category=RuntimeWarning)
 
@@ -908,7 +1054,7 @@ def main():
     print("Building long-format stroke dataset...")
     long_data = build_long_stroke_dataset(strokes)
 
-    reference_ranges = generate_reference_ranges(long_data)
+    reference_ranges = generate_phase_reference_ranges(long_data)
 
     print(
         f"\nMeasurements: {long_data['measurement'].nunique()}\n"
