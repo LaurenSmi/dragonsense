@@ -4,7 +4,7 @@ Model:                                         MixedLM                          
 No. Observations:                              4165                               Method:                                        ML         
 No. Groups:                                    6                                  Scale:                                         1407.5353  
 Min. group size:                               106                                Log-Likelihood:                                -21014.6361
-Max. group size:                               1684                               Converged:                                     No         
+Max. group size:                               1684                               Converged:                                     Yes        
 Mean group size:                               694.2                                                                                        
 --------------------------------------------------------------------------------------------------------------------------------------------
                                                                                                Coef.  Std.Err.    z    P>|z|  [0.025  0.975]
