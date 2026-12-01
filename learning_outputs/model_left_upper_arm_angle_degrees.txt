@@ -1,20 +1,20 @@
-                                                     Mixed Linear Model Regression Results
-===============================================================================================================================================
-Model:                                          MixedLM                             Dependent Variable:                             value      
-No. Observations:                               4021                                Method:                                         ML         
-No. Groups:                                     6                                   Scale:                                          750.8271   
-Min. group size:                                77                                  Log-Likelihood:                                 -19063.1800
-Max. group size:                                1637                                Converged:                                      Yes        
-Mean group size:                                670.2                                                                                          
------------------------------------------------------------------------------------------------------------------------------------------------
-                                                                                               Coef.   Std.Err.    z    P>|z|  [0.025   0.975] 
------------------------------------------------------------------------------------------------------------------------------------------------
-Intercept                                                                                       15.784    6.321   2.497 0.013    3.395   28.174
-bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[0] -111.236    4.358 -25.524 0.000 -119.778 -102.695
-bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[1]  -59.330    3.032 -19.568 0.000  -65.273  -53.387
-bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[2]  -29.139    4.000  -7.285 0.000  -36.978  -21.300
-bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[3]   -9.952    3.655  -2.723 0.006  -17.116   -2.788
-bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[4]   -9.006    3.947  -2.281 0.023  -16.742   -1.269
-Group Var                                                                                      204.408    4.405                                
-stroke Var                                                                                      16.846    0.191                                
-===============================================================================================================================================
+                                                   Mixed Linear Model Regression Results
+============================================================================================================================================
+Model:                                         MixedLM                            Dependent Variable:                            value      
+No. Observations:                              2977                               Method:                                        ML         
+No. Groups:                                    5                                  Scale:                                         455.6447   
+Min. group size:                               77                                 Log-Likelihood:                                -13369.0778
+Max. group size:                               1637                               Converged:                                     Yes        
+Mean group size:                               595.4                                                                                        
+--------------------------------------------------------------------------------------------------------------------------------------------
+                                                                                               Coef.  Std.Err.    z    P>|z|  [0.025  0.975]
+--------------------------------------------------------------------------------------------------------------------------------------------
+Intercept                                                                                      -3.319    5.314  -0.624 0.532 -13.734   7.097
+bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[0] -52.713    4.091 -12.884 0.000 -60.732 -44.695
+bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[1] -70.791    2.763 -25.624 0.000 -76.206 -65.377
+bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[2]  16.916    3.835   4.411 0.000   9.400  24.433
+bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[3]  20.448    3.602   5.677 0.000  13.389  27.508
+bs(stroke_progress, df=5, degree=3, include_intercept=False, lower_bound=0, upper_bound=1)[4]  -4.185    3.841  -1.090 0.276 -11.714   3.343
+Group Var                                                                                     112.445    3.421                              
+stroke Var                                                                                      9.254    0.171                              
+============================================================================================================================================
